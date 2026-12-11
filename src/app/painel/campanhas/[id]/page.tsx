@@ -73,6 +73,9 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
         <h1 className="text-3xl font-semibold">{c.nome}</h1>
         <StatusBadge status={c.status} label={STATUS_CAMPANHA_LABEL[c.status]} />
         <div className="ml-auto flex gap-2">
+          <Link href={`/campanhas/${c.id}/lista`} className="btn btn-primario btn-sm">
+            Lista e compras
+          </Link>
           <Link href={`/campanhas/${c.id}/mensagens`} className="btn btn-claro btn-sm">
             Mensagens para imprimir
           </Link>

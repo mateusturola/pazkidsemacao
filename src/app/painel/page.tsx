@@ -220,6 +220,9 @@ export default async function PainelInicio() {
               <Link href={`/campanhas/${principal.id}`} className="btn btn-primario btn-sm">
                 Abrir a campanha
               </Link>
+              <Link href={`/campanhas/${principal.id}/lista`} className="btn btn-claro btn-sm">
+                Lista e compras
+              </Link>
               <Link href={`/campanhas/${principal.id}/mensagens`} className="btn btn-claro btn-sm">
                 Mensagens para imprimir
               </Link>
