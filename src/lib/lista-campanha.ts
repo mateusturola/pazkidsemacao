@@ -1,14 +1,15 @@
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { CANAL_LABEL } from "@/lib/campanhas";
+import { CANAL_LABEL, STATUS_PEDIDO_LABEL } from "@/lib/campanhas";
 import { idade } from "@/lib/criancas";
+import { formatIsoDate } from "@/lib/dates";
 import { getDb, schema } from "@/lib/db";
 
 // A lista que a equipe usa para separar e comprar as sacolinhas. Quem decide quem compra é o jeito
 // do apadrinhamento: a sacolinha do balcão vem pronta do padrinho; todo o resto (sem padrinho, Pix
 // pago ou ainda aguardando) a equipe compra e monta.
 
-const { participacoes, criancas, pedidos } = schema;
+const { participacoes, criancas, pedidos, padrinhos, pontosColeta, pedidoItens } = schema;
 
 export type QuemCompra = "equipe" | "padrinho";
 
@@ -25,6 +26,17 @@ export type LinhaLista = {
   quemCompra: QuemCompra;
   padrinho: string | null;
   pedidoId: number | null;
+  // Do padrinho e do pedido, para a planilha das apadrinhadas.
+  apadrinhada: boolean;
+  padrinhoEmail: string | null;
+  padrinhoTelefone: string | null;
+  comoApadrinhou: string | null;
+  statusPedido: string | null;
+  dataPedido: string | null;
+  pontoEntrega: string | null;
+  prazoEntrega: string | null;
+  mensagem: string | null;
+  vaiOrar: boolean;
 };
 
 function situacao(
@@ -44,6 +56,10 @@ function situacao(
   return { situacao: `Apadrinhada fora do site${canal ? ` (${CANAL_LABEL[canal]})` : ""}`, quemCompra: "padrinho" };
 }
 
+// Na planilha a data vai em dd/mm/aaaa hh:mm, que o Excel entende e ordena.
+const dataHora = (d: Date) =>
+  d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+
 export async function listaDaCampanha(campanhaId: number): Promise<LinhaLista[]> {
   const linhas = await getDb()
     .select({
@@ -51,13 +67,22 @@ export async function listaDaCampanha(campanhaId: number): Promise<LinhaLista[]>
       c: criancas,
       modalidade: pedidos.modalidade,
       pedidoStatus: pedidos.status,
+      pedidoCriadoEm: pedidos.criadoEm,
+      prazoEntrega: pedidos.prazoEntrega,
+      padrinho: { nome: padrinhos.nome, email: padrinhos.email, telefone: padrinhos.telefone },
+      ponto: pontosColeta.nome,
+      mensagem: pedidoItens.mensagem,
+      vaiOrar: pedidoItens.vaiOrar,
     })
     .from(participacoes)
     .innerJoin(criancas, eq(criancas.id, participacoes.criancaId))
     .leftJoin(pedidos, eq(pedidos.id, participacoes.pedidoId))
+    .leftJoin(padrinhos, eq(padrinhos.id, pedidos.padrinhoId))
+    .leftJoin(pontosColeta, eq(pontosColeta.id, pedidos.pontoColetaId))
+    .leftJoin(pedidoItens, and(eq(pedidoItens.pedidoId, participacoes.pedidoId), eq(pedidoItens.criancaId, participacoes.criancaId)))
     .where(and(eq(participacoes.campanhaId, campanhaId)))
     .orderBy(asc(sql`lower(${criancas.nome})`));
-  return linhas.map(({ p, c, modalidade, pedidoStatus }) => ({
+  return linhas.map(({ p, c, modalidade, pedidoStatus, pedidoCriadoEm, prazoEntrega, padrinho, ponto, mensagem, vaiOrar }) => ({
     criancaId: c.id,
     nome: c.nome,
     sexo: c.sexo,
@@ -67,8 +92,20 @@ export async function listaDaCampanha(campanhaId: number): Promise<LinhaLista[]>
     calcado: c.tamanhoCalcado,
     sugestaoPresente: c.sugestaoPresente,
     ...situacao(p.status, modalidade, pedidoStatus, p.canal),
-    padrinho: p.padrinhoNome,
+    padrinho: padrinho?.nome ?? p.padrinhoNome,
     pedidoId: p.pedidoId,
+    apadrinhada: p.status !== "disponivel",
+    padrinhoEmail: padrinho?.email ?? null,
+    // Apadrinhamento lançado à mão no painel guarda o contato num campo só.
+    padrinhoTelefone: padrinho?.telefone ?? (padrinho ? null : p.padrinhoContato),
+    comoApadrinhou:
+      modalidade === "entrega_balcao" ? "Monta e entrega a sacolinha" : modalidade === "pagamento_online" ? "Pix" : p.status !== "disponivel" ? (p.canal ? CANAL_LABEL[p.canal] : "Fora do site") : null,
+    statusPedido: pedidoStatus ? STATUS_PEDIDO_LABEL[pedidoStatus] : null,
+    dataPedido: pedidoCriadoEm ? dataHora(pedidoCriadoEm) : p.dataApadrinhamento ? formatIsoDate(p.dataApadrinhamento) : null,
+    pontoEntrega: ponto,
+    prazoEntrega: prazoEntrega ? formatIsoDate(prazoEntrega) : null,
+    mensagem: mensagem ?? null,
+    vaiOrar: Boolean(vaiOrar),
   }));
 }
 
@@ -166,6 +203,56 @@ export function csvCriancas(linhas: LinhaLista[]) {
       l.pedidoId,
       l.sugestaoPresente,
     ]),
+  ]);
+}
+
+/** Só as apadrinhadas, com quem apadrinhou: para a equipe falar com o padrinho e conferir a entrega. */
+export function csvApadrinhadas(linhas: LinhaLista[]) {
+  return csv([
+    [
+      "Nome completo",
+      "Sexo",
+      "Idade",
+      "Camiseta",
+      "Calça",
+      "Calçado",
+      "Situação",
+      "Quem compra",
+      "Padrinho",
+      "E-mail do padrinho",
+      "WhatsApp do padrinho",
+      "Como apadrinhou",
+      "Pedido",
+      "Situação do pedido",
+      "Data",
+      "Ponto de entrega",
+      "Entregar até",
+      "Recado do padrinho",
+      "Vai orar",
+    ],
+    ...linhas
+      .filter((l) => l.apadrinhada)
+      .map((l) => [
+        l.nome,
+        l.sexo ? SEXO[l.sexo] : "",
+        l.idade,
+        l.camiseta,
+        l.calca,
+        l.calcado,
+        l.situacao,
+        l.quemCompra === "equipe" ? "Equipe" : "Padrinho",
+        l.padrinho,
+        l.padrinhoEmail,
+        l.padrinhoTelefone,
+        l.comoApadrinhou,
+        l.pedidoId,
+        l.statusPedido,
+        l.dataPedido,
+        l.pontoEntrega,
+        l.prazoEntrega,
+        l.mensagem,
+        l.vaiOrar ? "Sim" : "",
+      ]),
   ]);
 }
 

@@ -82,7 +82,8 @@ Site das campanhas (pazkidsemacao.com) e painel da equipe (painel.pazkidsemacao.
 - O agradecimento fala das crianças pelo nome e sonho (`natalDas`), nunca só "N crianças".
 - "Lista e compras" da campanha (`src/lib/lista-campanha.ts`): todas as crianças com nome completo, idade,
   tamanhos e situação, e o resumo do que a equipe compra (tudo menos a sacolinha do balcão, que vem do padrinho),
-  na tela e em CSV para o Excel. Tem nome completo: só no painel.
+  na tela e em CSV para o Excel, mais a planilha das apadrinhadas com o padrinho (nome, e-mail, WhatsApp, pedido,
+  ponto de entrega e recado). Tem nome completo e contato: só no painel.
 - Convite de campanha nova (painel › Convites) só vai para quem marcou, no finalizar, "quero receber as
   próximas campanhas" (`inscricoes_novidades`, por e-mail). A caixinha vem desmarcada e é separada do
   aceite da campanha. Todo convite leva o "não quero mais receber" (página com confirmação e POST de um

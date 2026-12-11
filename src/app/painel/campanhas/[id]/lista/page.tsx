@@ -12,6 +12,7 @@ export const metadata: Metadata = { title: "Lista e compras" };
 const FILTROS = {
   todas: { label: "Todas", filtro: () => true },
   equipe: { label: "A equipe compra", filtro: (l: LinhaLista) => l.quemCompra === "equipe" },
+  apadrinhadas: { label: "Apadrinhadas", filtro: (l: LinhaLista) => l.apadrinhada },
   sem: { label: "Sem padrinho", filtro: (l: LinhaLista) => l.situacao === "Sem padrinho" },
   padrinho: { label: "Padrinho entrega", filtro: (l: LinhaLista) => l.quemCompra === "padrinho" },
 } as const;
@@ -86,6 +87,9 @@ export default async function ListaPage({ params, searchParams }: { params: Prom
         <div className="flex flex-wrap gap-2 print:hidden">
           <a href={`/campanhas/${id}/planilha?tipo=criancas`} className="btn btn-primario btn-sm">
             Baixar lista das crianças
+          </a>
+          <a href={`/campanhas/${id}/planilha?tipo=apadrinhadas`} className="btn btn-claro btn-sm">
+            Baixar apadrinhadas e padrinhos
           </a>
           <a href={`/campanhas/${id}/planilha?tipo=compras`} className="btn btn-claro btn-sm">
             Baixar lista de compras
@@ -164,7 +168,7 @@ export default async function ListaPage({ params, searchParams }: { params: Prom
                   <td className="px-3 py-1.5">{l.calcado || "—"}</td>
                   <td className="px-3 py-1.5">
                     <span className={l.quemCompra === "equipe" ? "font-semibold text-vermelho-escuro" : "text-tinta-2"}>{l.situacao}</span>
-                    {l.padrinho && l.quemCompra === "padrinho" && <span className="block text-xs text-tinta-2">{l.padrinho}</span>}
+                    {l.padrinho && <span className="block text-xs text-tinta-2">{l.padrinho}</span>}
                   </td>
                 </tr>
               ))}
